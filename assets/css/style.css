@@ -194,17 +194,6 @@ main {
 .seg-btn[aria-pressed="true"] { background: var(--accent); color: var(--ink); }
 .seg-btn:focus-visible { outline: 3px solid var(--float-2); outline-offset: 2px; }
 
-#foot {
-  position: fixed;
-  right: calc(14px + env(safe-area-inset-right));
-  bottom: calc(12px + env(safe-area-inset-bottom));
-  z-index: 3;
-  font-size: 12px;
-  color: var(--ink-soft);
-  opacity: 0.75;
-  pointer-events: none;
-}
-
 /* ---------- 触屏：加大点按面积，去掉悬停效果 ---------- */
 @media (pointer: coarse) {
   .pill { min-height: 40px; padding: 8px 15px; font-size: 13.5px; }
@@ -212,11 +201,6 @@ main {
   .seg { padding: 3px; }
   .pill:hover { transform: none; border-color: var(--line); }
   #big:hover { transform: none; }
-}
-
-/* ---------- 平板 / 小笔记本 ---------- */
-@media (max-width: 1024px) {
-  #foot { display: none; }          /* 避免和工具条在同一行打架 */
 }
 
 /* ---------- 手机 ---------- */
@@ -251,7 +235,6 @@ main {
   #hud { bottom: calc(8px + env(safe-area-inset-bottom)); gap: 6px; }
   .pill { min-height: 30px; padding: 4px 11px; font-size: 12.5px; }
   .seg-btn { min-height: 24px; padding: 3px 10px; font-size: 12.5px; }
-  #foot { display: none; }
 }
 
 /* ---------- 大屏 / 超宽屏：给大号字更大空间，工具条也放大一点 ---------- */
@@ -259,7 +242,6 @@ main {
   #hud { font-size: 14px; gap: 10px; }
   .pill { min-height: 38px; padding: 7px 16px; }
   .seg-btn { min-height: 32px; padding: 5px 14px; font-size: 14px; }
-  #foot { font-size: 13px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
