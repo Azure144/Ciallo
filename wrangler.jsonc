@@ -1,0 +1,9 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ciallo-love",
+  "compatibility_date": "2026-06-01",
+  // 纯静态资源：不需要写任何 Worker 脚本
+  "assets": {
+    "directory": "./"
+  }
+}

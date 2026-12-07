@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ciallo～(∠・ω&lt; )⌒☆</title>
+<meta name="description" content="Ciallo～(∠・ω< )⌒☆ 点页面的任意位置，就会有一个 Ciallo 飘过去。">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Ciallo～(∠・ω&lt; )⌒☆">
+<meta property="og:description" content="点页面的任意位置，就会有一个 Ciallo 飘过去。">
+<link rel="stylesheet" href="assets/css/fonts.css">
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+
+<div id="stage" aria-hidden="true"></div>
+
+<main>
+  <h1 id="big" style="font-family:'Mochiy Pop One','Yu Gothic','Microsoft YaHei',sans-serif">Ciallo～(∠・ω&lt; )⌒☆</h1>
+</main>
+
+<div id="hud">
+  <div class="seg" role="group" aria-label="触发方式">
+    <button class="seg-btn" type="button" data-mode="click" aria-pressed="true">点击触发</button>
+    <button class="seg-btn" type="button" data-mode="hold" aria-pressed="false">长按连击</button>
+  </div>
+  <span class="pill">Ciallo 了 <b id="count">0</b> 次</span>
+  <button class="pill" id="sound" type="button" aria-label="切换声音">🔊 <span>叮咚</span></button>
+  <span class="pill">字体 <b id="fontname">Mochiy Pop One</b></span>
+</div>
+
+<div id="foot">非官方同人向 · 全年龄</div>
+
+<script src="assets/js/main.js"></script>
+</body>
+</html>

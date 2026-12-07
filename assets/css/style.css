@@ -1,0 +1,188 @@
+/* ciallo.love — 单页：一个巨大的 Ciallo，点哪里飘哪里 */
+
+:root {
+  /* 背景不设颜色（页面默认白底） */
+
+  /* 文字与小标签 */
+  --ink: #2b2540;
+  --ink-soft: #8b84a3;
+  --line: rgba(43, 37, 64, 0.16);
+  --pill-bg: transparent;
+  --accent: #ffc93c;   /* 选中项的底色（柚子黄） */
+
+  /* 飘字配色：--float-1 … --float-7 */
+  --float-1: #2b2540;
+  --float-2: #ff7bac;
+  --float-3: #f59f00;
+  --float-4: #12b886;
+  --float-5: #4c9aff;
+  --float-6: #845ef7;
+  --float-7: #e8590c;
+
+  --ui: "Yuanti SC", "YouYuan", "幼圆", "PingFang SC", "Microsoft YaHei",
+    "Noto Sans SC", system-ui, sans-serif;
+  --pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+* { box-sizing: border-box; }
+
+html, body { height: 100%; }
+
+body {
+  margin: 0;
+  overflow: hidden;
+  font-family: var(--ui);
+  color: var(--ink);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 飘出来的 Ciallo 都放这里 */
+#stage {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 2;
+}
+
+main {
+  position: relative;
+  z-index: 1;
+  min-height: 100%;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  text-align: center;
+}
+
+#big {
+  margin: 0;
+  font-size: 96px;
+  font-weight: 400;
+  line-height: 1.15;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.18s var(--pop);
+}
+#big:hover { transform: scale(1.03); }
+#big.pop { animation: pop 0.45s var(--pop); }
+
+@keyframes pop {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.12) rotate(-2deg); }
+  65% { transform: scale(0.96) rotate(1.5deg); }
+  100% { transform: scale(1); }
+}
+
+/* 飘字 */
+.float {
+  position: absolute;
+  left: 0;
+  top: 0;
+  white-space: nowrap;
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: float var(--dur, 2s) cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
+}
+
+@keyframes float {
+  0% {
+    transform: translate(-50%, -50%) scale(0.5) rotate(0deg);
+    opacity: 0;
+  }
+  10% { opacity: 1; }
+  70% { opacity: 1; }
+  100% {
+    transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy)))
+      scale(var(--s, 1.2)) rotate(var(--r, 0deg));
+    opacity: 0;
+  }
+}
+
+/* 底部小工具条 */
+#hud {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+.pill {
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 2px solid var(--line);
+  background: var(--pill-bg);
+  backdrop-filter: blur(6px);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.15s var(--pop), border-color 0.15s;
+}
+.pill:hover { transform: translateY(-2px); border-color: var(--ink); }
+.pill:active { transform: translateY(1px); }
+.pill:focus-visible { outline: 3px solid var(--float-2); outline-offset: 2px; }
+.pill b { font-variant-numeric: tabular-nums; color: var(--ink); }
+
+/* 触发方式开关：点击触发 / 长按连击 */
+.seg {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  border: 2px solid var(--line);
+  background: var(--pill-bg);
+}
+.seg-btn {
+  padding: 4px 12px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.seg-btn:hover { color: var(--ink); }
+.seg-btn[aria-pressed="true"] { background: var(--accent); color: var(--ink); }
+.seg-btn:focus-visible { outline: 3px solid var(--float-2); outline-offset: 2px; }
+
+#foot {
+  position: fixed;
+  right: 14px;
+  bottom: 12px;
+  z-index: 3;
+  font-size: 12px;
+  color: var(--ink-soft);
+  opacity: 0.75;
+  pointer-events: none;
+}
+
+@media (max-width: 640px) {
+  #foot { display: none; }
+  #hud { bottom: 12px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .float { animation: fade 1.2s ease forwards; }
+  #big.pop { animation: none; }
+  @keyframes fade {
+    0%, 100% { opacity: 0; }
+    20%, 70% { opacity: 1; }
+  }
+}
