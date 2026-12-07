@@ -1,4 +1,5 @@
-/* ciallo.love — 单页：一个巨大的 Ciallo，点哪里飘哪里 */
+/* ciallo.love — 单页：一个巨大的 Ciallo，点哪里飘哪里
+   适配：桌面（含超宽屏）/ 平板横竖屏 / 手机（含刘海安全区、小屏、横屏） */
 
 :root {
   /* 背景不设颜色（页面默认白底） */
@@ -22,6 +23,9 @@
   --ui: "Yuanti SC", "YouYuan", "幼圆", "PingFang SC", "Microsoft YaHei",
     "Noto Sans SC", system-ui, sans-serif;
   --pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  /* 底部工具条占用的高度（给大号字留位置用） */
+  --hud-space: 84px;
 }
 
 * { box-sizing: border-box; }
@@ -30,14 +34,20 @@ html, body { height: 100%; }
 
 body {
   margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;          /* 移动端地址栏收起/展开时高度不跳 */
   overflow: hidden;
+  overscroll-behavior: none;   /* 关掉 iOS/安卓的橡皮筋回弹 */
   font-family: var(--ui);
   color: var(--ink);
   cursor: pointer;
-  touch-action: manipulation;
+  touch-action: manipulation;  /* 去掉双击缩放带来的点击延迟 */
   -webkit-user-select: none;
   user-select: none;
+  -webkit-touch-callout: none; /* 长按不弹系统菜单 */
   -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 /* 飘出来的 Ciallo 都放这里 */
@@ -52,11 +62,16 @@ body {
 main {
   position: relative;
   z-index: 1;
-  min-height: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
   display: grid;
   place-items: center;
-  padding: 24px;
   text-align: center;
+  padding:
+    max(20px, env(safe-area-inset-top))
+    max(20px, env(safe-area-inset-right))
+    calc(var(--hud-space) + env(safe-area-inset-bottom))
+    max(20px, env(safe-area-inset-left));
 }
 
 #big {
@@ -103,11 +118,11 @@ main {
   }
 }
 
-/* 底部小工具条 */
+/* ---------- 底部小工具条 ---------- */
 #hud {
   position: fixed;
   left: 50%;
-  bottom: 18px;
+  bottom: calc(16px + env(safe-area-inset-bottom));
   transform: translateX(-50%);
   z-index: 3;
   display: flex;
@@ -116,37 +131,54 @@ main {
   flex-wrap: wrap;
   justify-content: center;
   width: max-content;
-  max-width: calc(100% - 24px);
+  max-width: calc(100% - 24px - env(safe-area-inset-left) - env(safe-area-inset-right));
   font-size: 13px;
   color: var(--ink-soft);
 }
 
 .pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 34px;
   padding: 6px 14px;
   border-radius: 999px;
   border: 2px solid var(--line);
   background: var(--pill-bg);
-  backdrop-filter: blur(6px);
   color: var(--ink);
   font: inherit;
   font-weight: 700;
+  white-space: nowrap;
   cursor: pointer;
-  transition: transform 0.15s var(--pop), border-color 0.15s;
+  transition: transform 0.15s var(--pop), border-color 0.15s, background 0.15s;
 }
 .pill:hover { transform: translateY(-2px); border-color: var(--ink); }
-.pill:active { transform: translateY(1px); }
+.pill:active { transform: translateY(1px); background: rgba(43, 37, 64, 0.05); }
 .pill:focus-visible { outline: 3px solid var(--float-2); outline-offset: 2px; }
 .pill b { font-variant-numeric: tabular-nums; color: var(--ink); }
 
+/* 字体名可能很长（ZCOOL QingKe HuangYou），超了就用省略号 */
+#fontname {
+  display: inline-block;
+  max-width: 8.5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
 /* 触发方式开关：点击触发 / 长按连击 */
+.seg-wrap { display: flex; }
 .seg {
   display: inline-flex;
+  align-items: center;
   padding: 3px;
   border-radius: 999px;
   border: 2px solid var(--line);
   background: var(--pill-bg);
 }
 .seg-btn {
+  min-height: 28px;
   padding: 4px 12px;
   border: none;
   border-radius: 999px;
@@ -155,17 +187,19 @@ main {
   font: inherit;
   font-size: 13px;
   font-weight: 700;
+  white-space: nowrap;
   cursor: pointer;
   transition: background 0.15s, color 0.15s;
 }
 .seg-btn:hover { color: var(--ink); }
+.seg-btn:active { background: rgba(43, 37, 64, 0.06); }
 .seg-btn[aria-pressed="true"] { background: var(--accent); color: var(--ink); }
 .seg-btn:focus-visible { outline: 3px solid var(--float-2); outline-offset: 2px; }
 
 #foot {
   position: fixed;
-  right: 14px;
-  bottom: 12px;
+  right: calc(14px + env(safe-area-inset-right));
+  bottom: calc(12px + env(safe-area-inset-bottom));
   z-index: 3;
   font-size: 12px;
   color: var(--ink-soft);
@@ -173,9 +207,64 @@ main {
   pointer-events: none;
 }
 
+/* ---------- 触屏：加大点按面积，去掉悬停效果 ---------- */
+@media (pointer: coarse) {
+  :root { --hud-space: 108px; }
+  .pill { min-height: 40px; padding: 8px 15px; font-size: 13.5px; }
+  .seg-btn { min-height: 34px; padding: 6px 13px; font-size: 13.5px; }
+  .seg { padding: 3px; }
+  .pill:hover { transform: none; border-color: var(--line); }
+  #big:hover { transform: none; }
+}
+
+/* ---------- 平板 / 小笔记本 ---------- */
+@media (max-width: 1024px) {
+  #foot { display: none; }          /* 避免和工具条在同一行打架 */
+}
+
+/* ---------- 手机 ---------- */
 @media (max-width: 640px) {
+  :root { --hud-space: 100px; }
+  #hud {
+    gap: 6px;
+    font-size: 12.5px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    max-width: calc(100% - 16px);
+  }
+  .pill { min-height: 32px; padding: 5px 11px; }
+  .seg-btn { min-height: 26px; padding: 4px 10px; font-size: 12.5px; }
+  /* 手机上让「触发方式」单独占一行，像一条设置项 */
+  .seg-wrap { flex: 1 0 100%; justify-content: center; }
+  #fontname { max-width: 6.5em; }
+  main {
+    padding-left: max(14px, env(safe-area-inset-left));
+    padding-right: max(14px, env(safe-area-inset-right));
+  }
+}
+
+/* 很窄的机器（320px 一类）再收一档 */
+@media (max-width: 360px) {
+  #hud { gap: 5px; font-size: 12px; }
+  .pill { padding: 5px 9px; }
+  .seg-btn { padding: 4px 8px; font-size: 12px; }
+  #fontname { max-width: 5em; }
+}
+
+/* ---------- 手机横屏：矮屏优先保证内容 ---------- */
+@media (max-height: 500px) and (orientation: landscape) {
+  :root { --hud-space: 66px; }
+  #hud { bottom: calc(8px + env(safe-area-inset-bottom)); gap: 6px; }
+  .pill { min-height: 30px; padding: 4px 11px; font-size: 12.5px; }
+  .seg-btn { min-height: 24px; padding: 3px 10px; font-size: 12.5px; }
   #foot { display: none; }
-  #hud { bottom: 12px; }
+}
+
+/* ---------- 大屏 / 超宽屏：给大号字更大空间，工具条也放大一点 ---------- */
+@media (min-width: 1600px) {
+  #hud { font-size: 14px; gap: 10px; }
+  .pill { min-height: 38px; padding: 7px 16px; }
+  .seg-btn { min-height: 32px; padding: 5px 14px; font-size: 14px; }
+  #foot { font-size: 13px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -50,12 +50,18 @@
     return FONTS[i];
   }
 
-  /* ---------- 让大号 Ciallo 永远不超出屏幕 ---------- */
+  /* ---------- 让大号 Ciallo 在任意屏幕上都不溢出 ---------- */
+  /* 同时受宽度和高度约束：横屏手机矮、超宽屏宽，都能自适应 */
   function fitBig() {
     big.style.fontSize = '96px';
-    const w = big.scrollWidth;
-    const target = Math.min(window.innerWidth * 0.92, 1200);
-    if (w > target) big.style.fontSize = Math.max(14, (96 * target) / w) + 'px';
+    const w96 = big.scrollWidth || 1;
+    const h96 = big.offsetHeight || 1;
+    // 手机上留多一点边距，桌面可以更满
+    const margin = window.innerWidth < 640 ? 0.92 : 0.94;
+    const availW = window.innerWidth * margin;
+    const availH = window.innerHeight * 0.56;
+    const size = Math.min((96 * availW) / w96, (96 * availH) / h96, 260);
+    big.style.fontSize = Math.max(14, Math.round(size * 10) / 10) + 'px';
   }
 
   /* ---------- 飘一个 ---------- */
@@ -111,7 +117,9 @@
     el.style.color = pick(COLORS);
 
     const rot = rand(-20, 20) * (Math.PI / 180);
-    el._geo = { x, y, rot, s: rand(1, 1.5), up: rand(150, 320), size: rand(16, 46) };
+    // 飘字大小随屏幕走：手机略小、超宽屏略大
+    const scale = Math.min(1.5, Math.max(0.82, window.innerWidth / 1280));
+    el._geo = { x, y, rot, s: rand(1, 1.5), up: rand(150, 320), size: rand(16, 46) * scale };
     el.style.fontSize = el._geo.size.toFixed(1) + 'px';
     el.style.setProperty('--r', ((rot * 180) / Math.PI).toFixed(1) + 'deg');
     el.style.setProperty('--dur', rand(1.6, 2.6).toFixed(2) + 's');
@@ -330,10 +338,18 @@
     Sound.play();
   });
 
-  window.addEventListener('resize', () => {
-    fitBig();
-    stage.querySelectorAll('.float').forEach(place);
-  });
+  /* ---------- 视口变化：改窗口、转屏、手机地址栏收起都要重排 ---------- */
+  let vpTimer = null;
+  function onViewportChange() {
+    clearTimeout(vpTimer);
+    vpTimer = setTimeout(() => {
+      fitBig();
+      stage.querySelectorAll('.float').forEach(place);
+    }, 120);
+  }
+  window.addEventListener('resize', onViewportChange);
+  window.addEventListener('orientationchange', onViewportChange);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', onViewportChange);
 
   /* ---------- 启动 ---------- */
   // 预加载字体：字体就绪后大号字重新适配，已飘出去的字也重新夹一次位置
