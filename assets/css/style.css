@@ -23,9 +23,6 @@
   --ui: "Yuanti SC", "YouYuan", "幼圆", "PingFang SC", "Microsoft YaHei",
     "Noto Sans SC", system-ui, sans-serif;
   --pop: cubic-bezier(0.34, 1.56, 0.64, 1);
-
-  /* 底部工具条占用的高度（给大号字留位置用） */
-  --hud-space: 84px;
 }
 
 * { box-sizing: border-box; }
@@ -41,7 +38,7 @@ body {
   font-family: var(--ui);
   color: var(--ink);
   cursor: pointer;
-  touch-action: manipulation;  /* 去掉双击缩放带来的点击延迟 */
+  touch-action: none;          /* 禁止缩放与拖动（页面本身不滚动） */
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none; /* 长按不弹系统菜单 */
@@ -65,13 +62,14 @@ main {
   min-height: 100vh;
   min-height: 100dvh;
   display: grid;
-  place-items: center;
+  place-items: center;      /* 大号字精确落在视口正中 */
   text-align: center;
+  /* 上下不留内边距，保证垂直居中不被工具条带偏；左右留出安全区 */
   padding:
-    max(20px, env(safe-area-inset-top))
-    max(20px, env(safe-area-inset-right))
-    calc(var(--hud-space) + env(safe-area-inset-bottom))
-    max(20px, env(safe-area-inset-left));
+    0
+    max(12px, env(safe-area-inset-right))
+    0
+    max(12px, env(safe-area-inset-left));
 }
 
 #big {
@@ -209,7 +207,6 @@ main {
 
 /* ---------- 触屏：加大点按面积，去掉悬停效果 ---------- */
 @media (pointer: coarse) {
-  :root { --hud-space: 108px; }
   .pill { min-height: 40px; padding: 8px 15px; font-size: 13.5px; }
   .seg-btn { min-height: 34px; padding: 6px 13px; font-size: 13.5px; }
   .seg { padding: 3px; }
@@ -224,7 +221,6 @@ main {
 
 /* ---------- 手机 ---------- */
 @media (max-width: 640px) {
-  :root { --hud-space: 100px; }
   #hud {
     gap: 6px;
     font-size: 12.5px;
@@ -237,8 +233,8 @@ main {
   .seg-wrap { flex: 1 0 100%; justify-content: center; }
   #fontname { max-width: 6.5em; }
   main {
-    padding-left: max(14px, env(safe-area-inset-left));
-    padding-right: max(14px, env(safe-area-inset-right));
+    padding-left: max(10px, env(safe-area-inset-left));
+    padding-right: max(10px, env(safe-area-inset-right));
   }
 }
 
@@ -252,7 +248,6 @@ main {
 
 /* ---------- 手机横屏：矮屏优先保证内容 ---------- */
 @media (max-height: 500px) and (orientation: landscape) {
-  :root { --hud-space: 66px; }
   #hud { bottom: calc(8px + env(safe-area-inset-bottom)); gap: 6px; }
   .pill { min-height: 30px; padding: 4px 11px; font-size: 12.5px; }
   .seg-btn { min-height: 24px; padding: 3px 10px; font-size: 12.5px; }

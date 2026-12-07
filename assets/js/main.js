@@ -351,6 +351,22 @@
   window.addEventListener('orientationchange', onViewportChange);
   if (window.visualViewport) window.visualViewport.addEventListener('resize', onViewportChange);
 
+  /* ---------- 锁死缩放（配合 viewport meta 与 touch-action: none） ---------- */
+  // iOS Safari 的双指缩放
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach((ev) =>
+    document.addEventListener(ev, (e) => e.preventDefault(), { passive: false })
+  );
+  // 桌面：Ctrl / ⌘ + 滚轮缩放
+  document.addEventListener(
+    'wheel',
+    (e) => {
+      if (e.ctrlKey || e.metaKey) e.preventDefault();
+    },
+    { passive: false }
+  );
+  // 双击放大（部分浏览器）
+  document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
+
   /* ---------- 启动 ---------- */
   // 预加载字体：字体就绪后大号字重新适配，已飘出去的字也重新夹一次位置
   const fontsReady =
