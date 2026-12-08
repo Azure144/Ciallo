@@ -171,16 +171,6 @@ main {
 .pill:focus-visible { outline: 3px solid var(--float-2); outline-offset: 2px; }
 .pill b { font-variant-numeric: tabular-nums; color: var(--ink); }
 
-/* 字体名可能很长（ZCOOL QingKe HuangYou），超了就用省略号 */
-#fontname {
-  display: inline-block;
-  max-width: 8.5em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  vertical-align: bottom;
-}
-
 /* 触发方式开关：点击触发 / 长按连击 */
 .seg-wrap { display: flex; }
 .seg {
@@ -231,7 +221,6 @@ main {
   .seg-btn { min-height: 26px; padding: 4px 10px; font-size: 12.5px; }
   /* 手机上让「触发方式」单独占一行，像一条设置项 */
   .seg-wrap { flex: 1 0 100%; justify-content: center; }
-  #fontname { max-width: 6.5em; }
   main {
     padding-left: max(10px, env(safe-area-inset-left));
     padding-right: max(10px, env(safe-area-inset-right));
@@ -243,7 +232,6 @@ main {
   #hud { gap: 5px; font-size: 12px; }
   .pill { padding: 5px 9px; }
   .seg-btn { padding: 4px 8px; font-size: 12px; }
-  #fontname { max-width: 5em; }
 }
 
 /* ---------- 手机横屏：矮屏优先保证内容 ---------- */

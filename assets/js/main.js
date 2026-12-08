@@ -32,7 +32,6 @@
   const stage = $('#stage');
   const big = $('#big');
   const countEl = $('#count');
-  const fontEl = $('#fontname');
   const soundBtn = $('#sound');
 
   /* ---------- 计数（本机） ---------- */
@@ -156,7 +155,6 @@
     el.addEventListener('animationend', () => el.remove());
     setTimeout(() => el.remove(), (opts.dur || 2.6) * 1000 + 1400); // 兜底清理
 
-    fontEl.textContent = f.name;
     // 彩蛋生成的飘字不计入「Ciallo 了 N 次」，那个数字只统计用户自己点的
     if (opts.count !== false) {
       count += 1;
