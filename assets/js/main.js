@@ -41,6 +41,22 @@
   try { count = parseInt(localStorage.getItem(KEY) || '0', 10) || 0; } catch { count = 0; }
   countEl.textContent = count;
 
+  /* 写入节流：彩蛋一次能飘几十个，逐次同步写会卡主线程 */
+  let saveTimer = null;
+  function flushCount() {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    try { localStorage.setItem(KEY, String(count)); } catch { /* 隐私模式忽略 */ }
+  }
+  function saveCount() {
+    if (saveTimer) return;
+    saveTimer = setTimeout(flushCount, 500);
+  }
+  window.addEventListener('pagehide', flushCount);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushCount();
+  });
+
   /* ---------- 字体：避免连续两次同一款 ---------- */
   let lastFont = -1;
   function nextFont() {
@@ -99,41 +115,55 @@
 
     const dxMax = Math.min(130, vw - extX - cx);
     const dxMin = -Math.min(130, cx - extX);
-    const up = Math.max(0, Math.min(g.up, cy - extY));
+    // 默认往上飘；彩蛋「倒流」时改成往下掉
+    const room = g.dir === 'down' ? vh - extY - cy : cy - extY;
+    const dist = Math.max(0, Math.min(g.dist, room));
 
     el.style.setProperty('--dx', rand(dxMin, dxMax).toFixed(0) + 'px');
-    el.style.setProperty('--dy', (-up).toFixed(0) + 'px');
+    el.style.setProperty('--dy', (g.dir === 'down' ? dist : -dist).toFixed(0) + 'px');
     el.style.setProperty('--s', s.toFixed(2));
   }
 
-  function spawn(x, y) {
+  function spawn(x, y, opts = {}) {
     const el = document.createElement('span');
     el.className = 'float';
     el.textContent = TEXT;
     el.setAttribute('aria-hidden', 'true');
 
-    const f = nextFont();
+    const f = opts.font || nextFont();
     el.style.fontFamily = f.stack;
-    el.style.color = pick(COLORS);
+    el.style.color = opts.color || pick(COLORS);
 
     const rot = rand(-20, 20) * (Math.PI / 180);
     // 飘字大小随屏幕走：手机略小、超宽屏略大
     const scale = Math.min(1.5, Math.max(0.82, window.innerWidth / 1280));
-    el._geo = { x, y, rot, s: rand(1, 1.5), up: rand(150, 320), size: rand(16, 46) * scale };
+    el._geo = {
+      x,
+      y,
+      rot,
+      s: rand(1, 1.5),
+      dist: rand(150, 320),
+      size: rand(16, 46) * scale * (opts.sizeScale || 1),
+      dir: opts.dir || 'up'
+    };
     el.style.fontSize = el._geo.size.toFixed(1) + 'px';
     el.style.setProperty('--r', ((rot * 180) / Math.PI).toFixed(1) + 'deg');
-    el.style.setProperty('--dur', rand(1.6, 2.6).toFixed(2) + 's');
+    el.style.setProperty('--dur', (opts.dur || rand(1.6, 2.6)).toFixed(2) + 's');
 
     stage.appendChild(el);
     place(el);
 
     el.addEventListener('animationend', () => el.remove());
-    setTimeout(() => el.remove(), 4000); // 兜底清理
+    setTimeout(() => el.remove(), (opts.dur || 2.6) * 1000 + 1400); // 兜底清理
 
     fontEl.textContent = f.name;
-    count += 1;
-    countEl.textContent = count;
-    try { localStorage.setItem(KEY, String(count)); } catch { /* 隐私模式忽略 */ }
+    // 彩蛋生成的飘字不计入「Ciallo 了 N 次」，那个数字只统计用户自己点的
+    if (opts.count !== false) {
+      count += 1;
+      countEl.textContent = count;
+      saveCount();
+    }
+    return el;
   }
 
   /* ---------- 声音 ---------- */
@@ -218,6 +248,25 @@
       return label();
     }
 
+    /* 彩蛋音：可以变调（低沉 / 尖锐），不改动素材本身 */
+    function egg(kind) {
+      if (mode === 'mute') return;
+      if (mode !== 'clip' || !clips.length) { chime(); return; }
+      const a = pick(clips.filter((c) => c !== lastClip)) || clips[0];
+      const rate = kind === 'low' ? 0.78 : kind === 'high' ? 1.22 : 1;
+      try {
+        a.preservesPitch = false;
+        a.webkitPreservesPitch = false;
+        a.playbackRate = rate;
+        a.currentTime = 0;
+        a.play().catch(() => {});
+        lastClip = a;
+        if (rate !== 1) {
+          a.addEventListener('ended', () => { a.playbackRate = 1; }, { once: true });
+        }
+      } catch { chime(); }
+    }
+
     /* 探测 assets/audio/ 里有没有音频：先看 manifest.json，没有就试 ciallo.mp3 */
     async function loadClips() {
       const base = 'assets/audio/';
@@ -251,7 +300,7 @@
       return clips.length;
     }
 
-    return { play, cycle, label, loadClips };
+    return { play, cycle, label, loadClips, egg };
   })();
 
   soundBtn.addEventListener('click', (e) => {
@@ -283,14 +332,27 @@
 
   /* ---------- 交互 ---------- */
   function at(e) {
-    return { x: e.clientX || window.innerWidth / 2, y: e.clientY || window.innerHeight / 2 };
+    const x = Number.isFinite(e.clientX) ? e.clientX : window.innerWidth / 2;
+    const y = Number.isFinite(e.clientY) ? e.clientY : window.innerHeight / 2;
+    return { x, y };
   }
 
   let holdTimer = null;
   let lastPointer = 'mouse';
+  let holdPos = { x: 0, y: 0 }; // 按住期间指针的实时位置
   function stopHold() {
     if (holdTimer) { clearInterval(holdTimer); holdTimer = null; }
   }
+
+  // 按住后手指/鼠标滑到哪，后续的 Ciallo 就从哪冒出来
+  document.addEventListener(
+    'pointermove',
+    (e) => {
+      holdPos.x = e.clientX;
+      holdPos.y = e.clientY;
+    },
+    { passive: true }
+  );
 
   document.addEventListener('pointerdown', (e) => {
     lastPointer = e.pointerType || 'mouse';
@@ -299,8 +361,10 @@
     if (e.button && e.button !== 0) return;
 
     const { x, y } = at(e);
+    holdPos = { x, y };
     spawn(x, y);
     Sound.play();
+    welcomeEgg(); // 本次会话的第一次点击，必给一个彩蛋
 
     if (e.target.closest('#big')) {
       big.style.fontFamily = nextFont().stack;
@@ -314,9 +378,13 @@
     stopHold();
     if (holdMode) {
       holdTimer = setInterval(() => {
-        spawn(x + rand(-60, 60), y + rand(-40, 40));
+        // 跟着指针走，不再固定在按下那一点
+        spawn(holdPos.x + rand(-28, 28), holdPos.y + rand(-22, 22));
         Sound.play();
+        registerHit(true); // 长按也参与彩蛋，命中率减半
       }, 110);
+    } else {
+      registerHit();
     }
   });
 
@@ -336,7 +404,187 @@
     e.preventDefault();
     spawn(rand(80, window.innerWidth - 80), rand(120, window.innerHeight - 120));
     Sound.play();
+    registerHit(e.repeat); // 按住空格自动重复时按「长按」算，命中率不打满
   });
+
+  /* =========================================================
+     彩蛋：连击到门槛后「低概率」触发，永不提示
+     调参只改这张表：min=连击门槛，chance=每次点击命中率，
+     pity=连续未命中多少次后必中（越稀有保底越久）
+     没有次数上限，节奏只由 EGG_GAP 冷却控制
+     判定顺序：从最稀有的一档往常见一档依次掷，命中即止
+     ========================================================= */
+  const EGGS = [
+    { id: 'stars', min: 8, chance: 0.1, pity: 6 },
+    { id: 'storm', min: 16, chance: 0.07, pity: 10 },
+    { id: 'fonts', min: 26, chance: 0.05, pity: 16 },
+    { id: 'reverse', min: 36, chance: 0.035, pity: 18 },
+    { id: 'flood', min: 50, chance: 0.025, pity: 24 }
+  ];
+  const EGG_GAP = 1800;      // 掷骰窗口：每 1.8 秒只能掷一次（中不中都算），也是彩蛋之间的最小间隔
+  const COMBO_WINDOW = 1200; // 两次点击间隔小于这个值才算连上（1 秒一下也算）
+  const COMBO_KEEP = 3000;   // 停这么久才清零
+  const HOLD_FACTOR = 0.7;   // 长按连击也算，命中率略低于手点
+
+  const eggState = {};   // id -> { misses, fired }
+  let combo = 0;
+  let lastHitAt = 0;
+  let comboResetTimer = null;
+  let lastRollAt = -1e9; // 上次掷骰的时间（失败也计入，避免 110ms 就重掷一次）
+  let welcomed = false;  // 本次会话的第一次点击：必给一个彩蛋
+
+  /* 连击：手点间隔 < 800ms 才算连上；长按模式每飘一个就算一次
+     （长按的 setInterval 会因布局开销漂移到 200ms 以上，用时间判定会把 combo 反复打回 1） */
+  function registerHit(fromHold = false) {
+    const now = performance.now();
+    combo = (fromHold || now - lastHitAt < COMBO_WINDOW) ? combo + 1 : 1;
+    lastHitAt = now;
+    clearTimeout(comboResetTimer);
+    comboResetTimer = setTimeout(() => { combo = 0; }, COMBO_KEEP);
+
+    maybeEgg(now, fromHold);
+  }
+
+  /* 从最稀有到最常见逐档掷骰，命中即止；落空就轮到下一档 */
+  function maybeEgg(now, fromHold) {
+    if (now - lastRollAt < EGG_GAP) return;
+    lastRollAt = now;
+    for (let i = EGGS.length - 1; i >= 0; i--) {
+      const egg = EGGS[i];
+      const st = eggState[egg.id] || (eggState[egg.id] = { misses: 0, fired: 0 });
+      if (combo < egg.min) continue;
+
+      st.misses += 1;
+      const chance = egg.chance * (fromHold ? HOLD_FACTOR : 1);
+      if (st.misses < egg.pity && Math.random() >= chance) continue;
+
+      st.misses = 0;
+      st.fired += 1;
+      fireEgg(egg.id);
+      return;
+    }
+  }
+
+  function fireEgg(id) {
+    const run = EGG_RUN[id];
+    if (!run) return;
+    run();
+  }
+
+  /* 本次会话的第一次点击：必定给一个彩蛋，让人第一次就知道这里藏着东西
+     加权随机——稀有的依然稀有，不会第一下就把「满屏」用掉 */
+  function welcomeEgg() {
+    if (welcomed) return;
+    welcomed = true;
+    const pool = [['stars', 45], ['storm', 30], ['fonts', 15], ['reverse', 8], ['flood', 2]];
+    let r = Math.random() * pool.reduce((a, p) => a + p[1], 0);
+    let id = pool[0][0];
+    for (const [key, weight] of pool) {
+      if ((r -= weight) <= 0) { id = key; break; }
+    }
+    const st = eggState[id] || (eggState[id] = { misses: 0, fired: 0 });
+    st.fired += 1;
+    lastRollAt = performance.now();
+    fireEgg(id);
+  }
+
+  /* 彩蛋 1：星星雨（数量按屏幕面积走；大小分三档，大的少、小的多） */
+  function eggStars() {
+    Sound.egg('high');
+    const n = Math.round(Math.min(130, Math.max(30, (innerWidth * innerHeight) / 16000)));
+    for (let i = 0; i < n; i++) {
+      const s = document.createElement('span');
+      s.className = 'star';
+      s.textContent = pick(['★', '✦', '✧', '☆', '⋆']);
+      s.style.left = rand(0, 100).toFixed(2) + '%';
+      s.style.color = pick(COLORS);
+
+      // 六成小星、三成中星、一成大星，撒下来才有层次
+      const r = Math.random();
+      const size = r < 0.6 ? rand(8, 17) : r < 0.9 ? rand(17, 30) : rand(30, 52);
+      s.style.fontSize = size.toFixed(0) + 'px';
+
+      s.style.animationDelay = rand(0, 0.9).toFixed(2) + 's';
+      s.style.animationDuration = rand(1.5, 2.6).toFixed(2) + 's';
+      s.style.setProperty('--drift', rand(-70, 70).toFixed(0) + 'px');
+
+      stage.appendChild(s);
+      setTimeout(() => s.remove(), 4200);
+    }
+
+    // 星星里也掺一批 Ciallo，不然光有星星没主角
+    for (let i = 0; i < 14; i++) {
+      setTimeout(() => {
+        spawn(rand(70, window.innerWidth - 70), rand(window.innerHeight * 0.25, window.innerHeight * 0.9), {
+          dur: rand(1.8, 2.4),
+          count: false
+        });
+      }, i * 55);
+    }
+  }
+
+  /* 彩蛋 2：Ciallo 暴雨 */
+  function eggStorm() {
+    Sound.egg('high');
+    let i = 0;
+    const timer = setInterval(() => {
+      spawn(rand(60, window.innerWidth - 60), rand(window.innerHeight * 0.35, window.innerHeight * 0.9), {
+        count: false
+      });
+      if (++i >= 26) clearInterval(timer);
+    }, 55);
+  }
+
+  /* 彩蛋 3：字体巡游（17 款各亮相两次） */
+  function eggFonts() {
+    Sound.egg();
+    const rounds = FONTS.concat(FONTS); // 34 个
+    rounds.forEach((f, i) => {
+      setTimeout(() => {
+        spawn(rand(80, window.innerWidth - 80), rand(window.innerHeight * 0.25, window.innerHeight * 0.88), {
+          font: f,
+          dur: 1.8,
+          count: false
+        });
+      }, i * 40);
+    });
+  }
+
+  /* 彩蛋 4：倒流（字往下掉，声音变低沉） */
+  function eggReverse() {
+    Sound.egg('low');
+    for (let i = 0; i < 20; i++) {
+      setTimeout(() => {
+        spawn(rand(80, window.innerWidth - 80), rand(window.innerHeight * 0.1, window.innerHeight * 0.4), {
+          dir: 'down',
+          dur: rand(1.8, 2.4),
+          count: false
+        });
+      }, i * 60);
+    }
+  }
+
+  /* 彩蛋 5：满屏（小字号才铺得开） */
+  function eggFlood() {
+    Sound.egg();
+    for (let i = 0; i < 66; i++) {
+      setTimeout(() => {
+        spawn(rand(50, window.innerWidth - 50), rand(50, window.innerHeight - 50), {
+          dur: 1.5,
+          sizeScale: 0.45,
+          count: false
+        });
+      }, i * 16);
+    }
+  }
+
+  const EGG_RUN = {
+    stars: eggStars,
+    storm: eggStorm,
+    fonts: eggFonts,
+    reverse: eggReverse,
+    flood: eggFlood
+  };
 
   /* ---------- 视口变化：改窗口、转屏、手机地址栏收起都要重排 ---------- */
   let vpTimer = null;
@@ -399,5 +647,12 @@
   }
 
   // 方便在控制台里玩：Ciallo.spawn(300, 200)
-  window.Ciallo = { spawn, TEXT, FONTS };
+  // 方便在控制台里玩 / 调试：Ciallo.spawn(300,200) · Ciallo.egg('flood') · Ciallo.stats()
+  window.Ciallo = {
+    spawn,
+    TEXT,
+    FONTS,
+    egg: (id) => fireEgg(id),
+    stats: () => ({ combo, eggs: eggState, eggsConfig: EGGS })
+  };
 })();

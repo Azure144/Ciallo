@@ -116,6 +116,22 @@ main {
   }
 }
 
+/* 彩蛋：星星雨 */
+.star {
+  position: absolute;
+  top: -8vh;
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: starFall 1.9s cubic-bezier(0.35, 0, 0.7, 1) forwards;
+}
+
+@keyframes starFall {
+  0% { transform: translate(0, -12vh) rotate(0deg) scale(0.6); opacity: 0; }
+  12% { opacity: 1; }
+  75% { opacity: 1; }
+  100% { transform: translate(var(--drift, 0px), 112vh) rotate(220deg) scale(1); opacity: 0; }
+}
+
 /* ---------- 底部小工具条 ---------- */
 #hud {
   position: fixed;
@@ -246,6 +262,7 @@ main {
 
 @media (prefers-reduced-motion: reduce) {
   .float { animation: fade 1.2s ease forwards; }
+  .star { animation: fade 1.4s ease forwards; }
   #big.pop { animation: none; }
   @keyframes fade {
     0%, 100% { opacity: 0; }
