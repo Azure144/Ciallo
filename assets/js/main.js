@@ -209,22 +209,46 @@
       });
     }
 
-    /* 自己的音频：assets/audio/ 下的文件（随机一条，最多同时 3 条） */
+    /* 自己的音频：assets/audio/ 下的文件
+       原则：正在播的那条永远不打断。同时在播的上限是 3 条，满了这次就不出声，
+       等其中一条自然播完再补上——宁可偶尔静一下，也不要半句话被掐断。 */
+    const MAX_VOICES = 3;
     const playing = [];
     let lastClip = null;
     function clip() {
       for (let i = playing.length - 1; i >= 0; i--) {
-        if (playing[i].paused || playing[i].ended) playing.splice(i, 1);
+        const el = playing[i];
+        // 播完的、或者被系统挂起（暂停且已有进度）的，都释放名额
+        if (el.ended || (el.paused && el.currentTime > 0)) playing.splice(i, 1);
       }
+      if (playing.length >= MAX_VOICES) return; // 满了：这次静音，绝不 pause 正在播的
+
       const idle = clips.filter((a) => !playing.includes(a) && a !== lastClip);
-      const a = pick(idle.length ? idle : clips);
-      while (playing.length >= 3) {
-        const old = playing.shift();
-        try { old.pause(); old.currentTime = 0; } catch { /* ignore */ }
+      if (!idle.length) return;
+
+      let a;
+      if (playing.length >= 2) {
+        // 忙的时候优先挑短的，轮转快一点，不容易糊在一起
+        const short = idle
+          .slice()
+          .sort((x, y) => (x.duration || 2) - (y.duration || 2))
+          .slice(0, 5);
+        a = pick(short);
+      } else {
+        a = pick(idle);
       }
+
       try {
         a.currentTime = 0;
-        a.play().catch(() => {});
+        a.play().catch(() => {
+          // 被自动播放策略拦下时把它从「在播」里摘掉，免得占着名额
+          const i = playing.indexOf(a);
+          if (i >= 0) playing.splice(i, 1);
+        });
+        a.addEventListener('ended', () => {
+          const i = playing.indexOf(a);
+          if (i >= 0) playing.splice(i, 1);
+        }, { once: true });
         playing.push(a);
         lastClip = a;
       } catch { /* ignore */ }
