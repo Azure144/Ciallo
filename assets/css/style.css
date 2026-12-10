@@ -74,6 +74,7 @@ main {
 
 #big {
   margin: 0;
+  will-change: transform;
   font-size: 96px;
   font-weight: 400;
   line-height: 1.15;
@@ -83,6 +84,9 @@ main {
 }
 #big:hover { transform: scale(1.03); }
 #big.pop { animation: pop 0.45s var(--pop); }
+
+/* 躲人时用更短的过渡，跟手一点，别像在飘 */
+#big.dodging { transition: transform 0.09s cubic-bezier(0.22, 0.9, 0.3, 1); }
 
 @keyframes pop {
   0% { transform: scale(1); }
@@ -130,6 +134,157 @@ main {
   12% { opacity: 1; }
   75% { opacity: 1; }
   100% { transform: translate(var(--drift, 0px), 112vh) rotate(220deg) scale(1); opacity: 0; }
+}
+
+
+/* ---------- 彩蛋：里程牌 ---------- */
+.mile {
+  position: fixed;
+  left: 50%;
+  bottom: 92px;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  pointer-events: none;
+  z-index: 4;
+  animation: mileIn 2.3s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+}
+
+@keyframes mileIn {
+  0% { opacity: 0; transform: translate(-50%, 14px) scale(0.9); }
+  12% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  76% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -20px) scale(0.98); }
+}
+
+/* ---------- 彩蛋：双击炸字 ---------- */
+.burst {
+  position: fixed;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  pointer-events: none;
+  will-change: transform, opacity;
+  z-index: 3;
+  animation: burstPop 1s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+}
+
+@keyframes burstPop {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.32) rotate(-6deg); }
+  16% { opacity: 1; }
+  58% { opacity: 1; transform: translate(-50%, -50%) scale(1.04) rotate(1deg); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.42) rotate(3deg); }
+}
+
+/* ---------- 彩蛋：摇一摇，字往下掉 ---------- */
+@keyframes fallDown {
+  0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+  100% { transform: translateY(78vh) rotate(70deg); opacity: 0; }
+}
+
+/* ---------- 彩蛋：收集面板 ---------- */
+#egg-list {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(430px, calc(100vw - 28px));
+  max-height: 76vh;
+  max-height: 76dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 15px 18px 16px;
+  border-radius: 20px;
+  /* 液态玻璃：半透明 + 重模糊 + 顶部高光，背后的字会化成一团柔光 */
+  background: linear-gradient(
+    168deg,
+    rgba(255, 255, 255, 0.82) 0%,
+    rgba(255, 255, 255, 0.6) 46%,
+    rgba(255, 255, 255, 0.74) 100%
+  );
+  backdrop-filter: blur(26px) saturate(180%);
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow:
+    0 26px 70px rgba(43, 37, 64, 0.18),
+    0 2px 8px rgba(43, 37, 64, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -14px 26px -18px rgba(43, 37, 64, 0.14);
+  font-size: 13px;
+  color: var(--ink);
+  z-index: 9;
+  animation: panelIn 0.22s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+#egg-list .x {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+#egg-list .x:hover { background: rgba(255, 255, 255, 0.8); color: var(--ink); }
+
+#egg-list b {
+  display: block;
+  margin-bottom: 10px;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.1em;
+  color: var(--ink-soft);
+}
+
+#egg-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 7px;
+}
+
+#egg-list li {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 10px;
+  align-items: baseline;
+  color: rgba(43, 37, 64, 0.38);
+  line-height: 1.35;
+}
+
+#egg-list li .n { white-space: nowrap; }
+#egg-list li .h { font-size: 11.5px; color: rgba(43, 37, 64, 0.42); }
+
+#egg-list li.on { color: var(--ink); }
+#egg-list li.on .n::before { content: '· '; }
+#egg-list li.on .h { color: var(--ink-soft); }
+
+#egg-list small {
+  display: block;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.6);
+  font-size: 11px;
+  color: rgba(43, 37, 64, 0.44);
+}
+
+@keyframes panelIn {
+  0% { opacity: 0; transform: translate(-50%, -48%) scale(0.96); }
+  100% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 }
 
 /* ---------- 底部小工具条 ---------- */

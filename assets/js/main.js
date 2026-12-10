@@ -27,6 +27,7 @@
 
   const $ = (s) => document.querySelector(s);
   const rand = (a, b) => a + Math.random() * (b - a);
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
   const stage = $('#stage');
@@ -126,7 +127,7 @@
   function spawn(x, y, opts = {}) {
     const el = document.createElement('span');
     el.className = 'float';
-    el.textContent = TEXT;
+    el.textContent = opts.text || TEXT;
     el.setAttribute('aria-hidden', 'true');
 
     const f = opts.font || nextFont();
@@ -159,6 +160,7 @@
     if (opts.count !== false) {
       count += 1;
       countEl.textContent = count;
+      onCount(count);
       saveCount();
     }
     return el;
@@ -352,6 +354,113 @@
   );
   syncMode();
 
+  /* =========================================================
+     彩蛋：大字躲人
+     指针靠近大号 Ciallo 时，它会像被戳到一样往反方向让开一点，
+     越近让得越多，最多 14px，顺带轻微下缩和侧倾。移开就慢慢回位。
+     只有精确指针（鼠标/触控笔）才启用，触屏没有悬停状态。
+     ========================================================= */
+  const DODGE_R = 180;    // 感知半径：指针进入文字外框外 180px 就开始让
+
+  /* 关键：基准必须用「没被 transform 影响」的矩形。
+     否则文字一让开，矩形跟着移，推力立刻变小 → 形成负反馈，
+     最后稳定在半个位移上，看着就像没动。 */
+  let neutralRect = null;
+  function neutral() {
+    if (neutralRect) return neutralRect;
+    const t = big.style.transform;
+    if (t) big.style.transform = 'none';
+    neutralRect = big.getBoundingClientRect();
+    if (t) big.style.transform = t;
+    return neutralRect;
+  }
+
+  function resetDodge() {
+    if (!big.classList.contains('dodging')) return;
+    big.classList.remove('dodging');
+    bm.dx = 0;
+    bm.dy = 0;
+    bm.rot = 0;
+    bm.sc = 1;
+    applyBig();
+  }
+
+  function dodge(e) {
+    if (!big || big.classList.contains('pop')) return; // 弹跳动画期间交给动画
+    const r = neutral();
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+
+    // 边缘方向：从文字中心指向指针（决定往哪边让）
+    let nx = e.clientX - cx;
+    let ny = e.clientY - cy;
+    const len = Math.hypot(nx, ny) || 1;
+    nx /= len;
+    ny /= len;
+
+    // 到外框的最近距离，框内记 0（此时让得最多）
+    const ox = Math.max(r.left - e.clientX, 0, e.clientX - r.right);
+    const oy = Math.max(r.top - e.clientY, 0, e.clientY - r.bottom);
+    const dist = Math.hypot(ox, oy);
+
+    const push = Math.max(0, 1 - dist / DODGE_R);
+    if (push < 0.004) { resetDodge(); return; }
+
+    // 让开量按字号走，但横向受剩余空间限制——文字几乎占满屏宽，
+    // 硬平移会被裁边，所以横向住在屏内，纵向和倾斜负责「看得出在躲」
+    const fs = parseFloat(getComputedStyle(big).fontSize) || 96;
+    const off = push * Math.min(96, Math.max(56, fs * 0.75));
+
+    const roomL = Math.max(0, r.left - 8);
+    const roomR = Math.max(0, window.innerWidth - r.right - 8);
+    const roomT = Math.max(0, r.top - 8);
+    const roomB = Math.max(0, window.innerHeight - r.bottom - 8);
+
+    const dx = clamp(-nx * off, -Math.min(roomL, 120), Math.min(roomR, 120));
+    const dy = clamp(-ny * off - push * 14, -Math.min(roomT, 90), Math.min(roomB, 90));
+    const rot = -nx * push * 4.5;          // 倾斜是主要的「躲」信号
+    const sc = 1 - push * 0.02;
+
+    mark('dodge');
+    big.classList.add('dodging');
+    bm.dx = dx;
+    bm.dy = dy;
+    bm.rot = rot;
+    bm.sc = sc;
+    applyBig();
+  }
+
+  if (big) {
+    // 不按设备类型提前判断（触屏笔记本可能报 coarse），改成事件里看 pointerType
+    if (window.PointerEvent) {
+      document.addEventListener(
+        'pointermove',
+        (e) => {
+          if (e.pointerType === 'touch') return; // 触屏没有悬停，跳过
+          dodge(e);
+        },
+        { passive: true }
+      );
+    } else {
+      // 极老的浏览器没有 Pointer Events，退回鼠标事件
+      document.addEventListener('mousemove', dodge, { passive: true });
+    }
+    document.addEventListener('mouseleave', resetDodge);
+    window.addEventListener('blur', resetDodge);
+    window.addEventListener('resize', () => { neutralRect = null; });
+  }
+
+  // 弹跳动画播完就摘掉 .pop，否则这个类会一直挂着（躲人逻辑要判断它）
+  let popTimer = null;
+  function clearPop() {
+    clearTimeout(popTimer);
+    popTimer = null;
+    big.classList.remove('pop');
+  }
+  big.addEventListener('animationend', (e) => {
+    if (e.animationName === 'pop') clearPop();
+  });
+
   /* ---------- 交互 ---------- */
   function at(e) {
     const x = Number.isFinite(e.clientX) ? e.clientX : window.innerWidth / 2;
@@ -393,7 +502,11 @@
       big.classList.remove('pop');
       void big.offsetWidth;
       big.classList.add('pop');
+      // 兜底：开了「减少动效」时动画不播，animationend 不会触发
+      clearTimeout(popTimer);
+      popTimer = setTimeout(clearPop, 560);
       fitBig();
+      neutralRect = null;   // 字号变了，基准矩形要重量
     }
 
     // 只有「长按连击」模式才连发；「点击触发」按住也只飘一个
@@ -490,6 +603,7 @@
   function fireEgg(id) {
     const run = EGG_RUN[id];
     if (!run) return;
+    mark(id);
     run();
   }
 
@@ -506,6 +620,7 @@
     }
     const st = eggState[id] || (eggState[id] = { misses: 0, fired: 0 });
     st.fired += 1;
+    mark('welcome');
     lastRollAt = performance.now();
     fireEgg(id);
   }
@@ -607,6 +722,499 @@
     reverse: eggReverse,
     flood: eggFlood
   };
+
+  /* =========================================================
+     彩蛋合集：连击彩蛋之外的那些
+     全部自己触发、零提示；右上角连点 7 下可以看收集进度
+     ========================================================= */
+  const found = new Set();
+  const EGG_LIST = [
+    { id: 'welcome', name: '初见', hint: '第一次点屏幕' },
+    { id: 'stars', name: '星星雨', hint: '连击 8 下后随机' },
+    { id: 'storm', name: 'Ciallo 暴雨', hint: '连击 16 下后随机' },
+    { id: 'fonts', name: '字体巡游', hint: '连击 26 下后随机' },
+    { id: 'reverse', name: '倒流', hint: '连击 36 下后随机' },
+    { id: 'flood', name: '满屏', hint: '连击 50 下后随机' },
+    { id: 'dodge', name: '它躲开了', hint: '把鼠标移向大字' },
+    { id: 'burst', name: '双击炸字', hint: '同一处快速点两下' },
+    { id: 'konami', name: 'Konami', hint: '↑↑↓↓←→←→BA' },
+    { id: 'type', name: '手打 ciallo', hint: '键盘依次敲 c i a l l o' },
+    { id: 'drag', name: '拖走它', hint: '按住大字拖动' },
+    { id: 'push', name: '方向键', hint: '按方向键推它' },
+    { id: 'sneeze', name: '打个喷嚏', hint: '纯随机（约 1/200）' },
+    { id: 'sleep', name: '睡着了', hint: '切走标签页 30 秒' },
+    { id: 'breathe', name: '呼吸', hint: '静置 60 秒不动' },
+    { id: 'reset', name: '归零', hint: '连点计数 3 下' },
+    { id: 'shake', name: '摇一摇', hint: '晃动手机' },
+    { id: 'tilt', name: '跟着歪', hint: '手机左右倾斜' },
+    { id: 'mile', name: '里程牌', hint: '第 100 / 500 / 1000 次' },
+    { id: 'rain', name: '下雨模式', hint: '链接后面加 ?rain' }
+  ]; function mark(id) { found.add(id); }
+
+  /* =========================================================
+     大字的行为层：所有会动它的东西都写进这套状态，再由 applyBig 统一落地
+     （躲人 / 拖动 / 方向键 / 睡觉，各写各的 transform 会互相覆盖）
+     ========================================================= */
+  const bm = { dx: 0, dy: 0, rot: 0, sc: 1 }; // 躲人
+  const dm = { x: 0, y: 0 };                  // 拖动
+  const pm = { x: 0, y: 0 };                  // 方向键推
+  let sleepSc = 1;                            // 睡着时缩一点
+  let tiltRot = 0;                            // 手机倾斜
+
+  function applyBig() {
+    const dx = bm.dx + dm.x + pm.x;
+    const dy = bm.dy + dm.y + pm.y;
+    const rot = bm.rot + tiltRot;
+    const sc = bm.sc * sleepSc;
+    big.style.transform =
+      'translate(' + dx.toFixed(2) + 'px,' + dy.toFixed(2) + 'px)' +
+      ' rotate(' + rot.toFixed(2) + 'deg)' +
+      ' scale(' + sc.toFixed(3) + ')';
+  }
+
+  /* ---------- ⑦ 拖走它：按住大字拖，松手弹回 ---------- */
+  let dragFrom = null;
+  let dragging = false;
+
+  big.addEventListener('pointerdown', (e) => {
+    if (e.button && e.button !== 0) return;
+    dragFrom = { x: e.clientX, y: e.clientY };
+    dragging = false;
+  });
+
+  document.addEventListener(
+    'pointermove',
+    (e) => {
+      if (!dragFrom) return;
+      const dx = e.clientX - dragFrom.x;
+      const dy = e.clientY - dragFrom.y;
+      if (!dragging && Math.hypot(dx, dy) > 6) {
+        // 超过 6px 才算拖，否则算点击
+        dragging = true;
+        mark('drag');
+        big.classList.add('dragging');
+      }
+      if (!dragging) return;
+      dm.x = clamp(dx, -viewportLimit().x, viewportLimit().x);
+      dm.y = clamp(dy, -viewportLimit().y, viewportLimit().y);
+      applyBig();
+    },
+    { passive: true }
+  );
+
+  function endDrag() {
+    if (!dragFrom) return;
+    dragFrom = null;
+    if (!dragging) return;
+    dragging = false;
+    big.classList.remove('dragging');
+    dm.x = 0;
+    dm.y = 0;
+    applyBig(); // 松手靠 .18s 弹性过渡弹回去
+  }
+  document.addEventListener('pointerup', endDrag);
+  document.addEventListener('pointercancel', endDrag);
+
+  /* ---------- ⑧ 方向键推它 ---------- */
+  const pushStep = 14;
+  document.addEventListener('keydown', (e) => {
+    const k = e.key;
+    if (k !== 'ArrowLeft' && k !== 'ArrowRight' && k !== 'ArrowUp' && k !== 'ArrowDown') return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    e.preventDefault();
+    if (k === 'ArrowLeft') pm.x -= pushStep;
+    if (k === 'ArrowRight') pm.x += pushStep;
+    if (k === 'ArrowUp') pm.y -= pushStep;
+    if (k === 'ArrowDown') pm.y += pushStep;
+    const lim = viewportLimit();
+    pm.x = clamp(pm.x, -lim.x, lim.x);
+    pm.y = clamp(pm.y, -lim.y, lim.y);
+    mark('push');
+    applyBig();
+  });
+
+  // 字能被推走多远（留 8px 别贴边）
+  function viewportLimit() {
+    const r = neutral();
+    return {
+      x: Math.max(0, Math.min(r.left - 8, window.innerWidth - r.right - 8)),
+      y: Math.max(0, Math.min(r.top - 8, window.innerHeight - r.bottom - 8))
+    };
+  }
+
+  /* ---------- ⑨ 打喷嚏：约 1/200 ---------- */
+  const SYS_FONT = { name: 'system', stack: "'Yu Gothic','Microsoft YaHei',sans-serif" };
+  let sneezing = false;
+
+  function sneeze() {
+    if (sneezing) return;
+    sneezing = true;
+    mark('sneeze');
+    big.classList.remove('sneeze');
+    void big.offsetWidth;
+    big.classList.add('sneeze');
+    setTimeout(() => {
+      big.classList.remove('sneeze');
+      sneezing = false;
+    }, 760);
+
+    // 已经飘着的字被吹散
+    const alive = Array.prototype.slice.call(stage.querySelectorAll('.float'), 0, 30);
+    alive.forEach((el, i) => {
+      const r = el.getBoundingClientRect();
+      el.style.position = 'fixed';
+      el.style.left = r.left + 'px';
+      el.style.top = r.top + 'px';
+      el.style.animation = 'blowAway 0.9s cubic-bezier(0.3, 0, 0.8, 0.4) ' + (i * 0.02).toFixed(2) + 's forwards';
+      setTimeout(() => el.remove(), 1600);
+    });
+
+    spawn(rand(window.innerWidth * 0.35, window.innerWidth * 0.65), window.innerHeight * 0.42, {
+      text: '哈啾！',
+      font: SYS_FONT,
+      dur: 1.5,
+      count: false,
+      sizeScale: 1.9
+    });
+    if (navigator.vibrate) navigator.vibrate(50);
+  }
+
+  /* ---------- ⑩ 睡着了：切走 30 秒再回来 ---------- */
+  let hiddenAt = 0;
+  let asleep = false;
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      hiddenAt = performance.now();
+      return;
+    }
+    if (hiddenAt && performance.now() - hiddenAt > 30000) sleepNow();
+    hiddenAt = 0;
+  });
+
+  function sleepNow() {
+    if (asleep) return;
+    asleep = true;
+    mark('sleep');
+    document.body.classList.add('asleep');
+    sleepSc = 0.92;
+    applyBig();
+    // 飘两个 z
+    [0, 1].forEach((i) => {
+      setTimeout(() => {
+        spawn(window.innerWidth / 2 + 120 + i * 40, window.innerHeight / 2 - 40, {
+          text: 'z',
+          dur: 2.6,
+          sizeScale: 1.2,
+          count: false
+        });
+      }, i * 420);
+    });
+  }
+
+  function wakeUp() {
+    if (!asleep) return;
+    asleep = false;
+    document.body.classList.remove('asleep');
+    sleepSc = 1;
+    applyBig();
+  }
+
+  /* ---------- ⑪ 呼吸：长时间不动 ---------- */
+  let lastActive = performance.now();
+  function touchActive() {
+    lastActive = performance.now();
+    // 一动就停下呼吸，别跟躲人抢 transform
+    if (big.classList.contains('breathing')) big.classList.remove('breathing');
+  }
+
+  ['pointermove', 'pointerdown', 'keydown', 'wheel'].forEach((ev) =>
+    document.addEventListener(ev, touchActive, { passive: true })
+  );
+
+  setInterval(() => {
+    if (document.hidden) return;
+    const idle = performance.now() - lastActive > 60000;
+    const on = idle && !asleep && !dragging && !sneezing;
+    if (on && !big.classList.contains('breathing')) mark('breathe');
+    big.classList.toggle('breathing', on);
+  }, 4000);
+
+  /* ---------- ⑫ 三击计数器归零 ---------- */
+  const countPill = countEl.closest('.pill');
+  let resetTaps = 0;
+  let resetTimer = 0;
+
+  if (countPill) {
+    countPill.addEventListener('pointerdown', (e) => {
+      e.stopPropagation(); // 别顺手飘一个
+      resetTaps += 1;
+      clearTimeout(resetTimer);
+      resetTimer = setTimeout(() => { resetTaps = 0; }, 700);
+      if (resetTaps < 3) return;
+      resetTaps = 0;
+      count = 0;
+      countEl.textContent = '0';
+      saveCount();
+      countEl.classList.remove('bump');
+      void countEl.offsetWidth;
+      countEl.classList.add('bump');
+      setTimeout(() => countEl.classList.remove('bump'), 700);
+      mark('reset');
+    });
+  }
+
+  /* ---------- ⑬ 手机倾斜：字跟着歪 ---------- */
+  let lastTilt = 0;
+  window.addEventListener('deviceorientation', (e) => {
+    if (e.gamma === null || e.gamma === undefined) return;
+    const r = clamp(e.gamma, -30, 30) * 0.11;
+    if (Math.abs(r - lastTilt) < 0.1) return;
+    lastTilt = r;
+    tiltRot = r;
+    mark('tilt');
+    applyBig();
+  });
+
+  /* ---------- ⑭ 下雨模式：?rain ---------- */
+  if (/[?&]rain(=|&|$)/.test(location.search)) {
+    mark('rain');
+    document.body.classList.add('raining');
+    setInterval(() => {
+      if (document.hidden) return;
+      spawn(rand(40, window.innerWidth - 40), -30, {
+        dir: 'down',
+        dur: rand(2.4, 3.8),
+        count: false
+      });
+    }, 260);
+  }
+
+  /* ---------- ① 里程牌：第 100 / 500 / 1000 / 5000 次 ---------- */
+  const MILES = [100, 500, 1000, 5000];
+  function onCount(n) {
+    if (MILES.indexOf(n) === -1) return;
+    mark('mile');
+    const el = document.createElement('div');
+    el.className = 'mile';
+    el.textContent = n.toLocaleString('en-US') + ' 次了';
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 2400);
+  }
+
+  /* ---------- ② 双击炸字 ---------- */
+  let tapAt = 0;
+  let tapX = 0;
+  let tapY = 0;
+
+  function burst(x, y) {
+    mark('burst');
+    const el = document.createElement('span');
+    el.className = 'burst';
+    el.textContent = TEXT;
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+    el.style.fontFamily = nextFont().stack;
+    el.style.color = pick(COLORS);
+    el.style.fontSize = Math.round(Math.min(window.innerWidth * 0.15, 140)) + 'px';
+    stage.appendChild(el);
+    setTimeout(() => el.remove(), 1100);
+
+    // 碎成八块往四周散
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      spawn(x + Math.cos(a) * 46, y + Math.sin(a) * 34, {
+        count: false,
+        sizeScale: 0.55,
+        dur: 1.2
+      });
+    }
+    Sound.play();
+  }
+
+  document.addEventListener('pointerdown', (e) => {
+    if (e.button && e.button !== 0) return;
+    if (e.target.closest('#sound') || e.target.closest('.seg')) return;
+    const now = performance.now();
+    const near = Math.hypot(e.clientX - tapX, e.clientY - tapY) < 46;
+    if (now - tapAt < 330 && near) {
+      tapAt = 0;          // 一次性，避免三连击里重复触发
+      burst(e.clientX, e.clientY);
+    } else {
+      tapAt = now;
+      tapX = e.clientX;
+      tapY = e.clientY;
+    }
+    if (Math.random() < 0.005) sneeze(); // 约 1/200，纯随机
+  });
+
+  /* ---------- ③ Konami 码 ---------- */
+  const KONAMI = ['arrowup', 'arrowup', 'arrowdown', 'arrowdown', 'arrowleft', 'arrowright', 'arrowleft', 'arrowright', 'b', 'a'];
+  let konamiAt = 0;
+
+  let bctx = null;
+  function arpeggio() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    bctx = bctx || new AC();
+    if (bctx.state === 'suspended') bctx.resume();
+    const notes = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51];
+    const t = bctx.currentTime;
+    notes.forEach((f, i) => {
+      const osc = bctx.createOscillator();
+      const g = bctx.createGain();
+      const t0 = t + i * 0.07;
+      osc.type = 'square';
+      osc.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(0.1, t0 + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.13);
+      osc.connect(g).connect(bctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + 0.14);
+    });
+  }
+
+  function konami() {
+    mark('konami');
+    arpeggio();
+    let i = 0;
+    const timer = setInterval(() => {
+      spawn(rand(60, window.innerWidth - 60), rand(window.innerHeight * 0.25, window.innerHeight * 0.9), { count: false });
+      if (++i >= 26) clearInterval(timer);
+    }, 60);
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const k = e.key.toLowerCase();
+    if (k === KONAMI[konamiAt]) {
+      konamiAt += 1;
+      if (konamiAt === KONAMI.length) { konamiAt = 0; konami(); }
+    } else {
+      konamiAt = k === KONAMI[0] ? 1 : 0;
+    }
+  });
+
+  /* ---------- ④ 手打 ciallo ---------- */
+  let typed = '';
+  function spawnLetter(ch) {
+    spawn(rand(140, window.innerWidth - 140), rand(window.innerHeight * 0.28, window.innerHeight * 0.72), {
+      text: ch,
+      sizeScale: 1.7,
+      dur: 1.8
+    });
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key.length !== 1) return;
+    const k = e.key.toLowerCase();
+    if (!/^[a-z]$/.test(k)) return;
+    const next = typed + k;
+    if ('ciallo'.indexOf(next) === 0) {
+      typed = next;
+      spawnLetter(k);
+      if (typed === 'ciallo') {
+        typed = '';
+        mark('type');
+        Sound.play();
+      }
+    } else {
+      typed = k === 'c' ? 'c' : '';
+      if (typed) spawnLetter(k);
+    }
+  });
+
+  /* ---------- ⑤ 摇一摇：让已经飘着的字全部掉下去 ---------- */
+  let lastAcc = { x: 0, y: 0, z: 0 };
+  let shookAt = 0;
+
+  function shake() {
+    mark('shake');
+    const alive = Array.prototype.slice.call(stage.querySelectorAll('.float'), 0, 40);
+    alive.forEach((el, i) => {
+      // 先把当前视觉位置钉死，再换成「掉落」动画，避免跳回原点
+      const r = el.getBoundingClientRect();
+      el.style.position = 'fixed';
+      el.style.left = r.left + 'px';
+      el.style.top = r.top + 'px';
+      el.style.animation = 'fallDown 1.15s cubic-bezier(0.5, 0, 0.9, 0.55) ' + (i * 0.025).toFixed(2) + 's forwards';
+      setTimeout(() => el.remove(), 2200);
+    });
+    if (navigator.vibrate) navigator.vibrate(60);
+  }
+
+  window.addEventListener('devicemotion', (e) => {
+    const a = e.accelerationIncludingGravity;
+    if (!a) return;
+    const x = a.x || 0;
+    const y = a.y || 0;
+    const z = a.z || 0;
+    const d = Math.abs(x - lastAcc.x) + Math.abs(y - lastAcc.y) + Math.abs(z - lastAcc.z);
+    lastAcc = { x, y, z };
+    const now = performance.now();
+    if (d > 24 && now - shookAt > 1500) {
+      shookAt = now;
+      shake();
+    }
+  }, { passive: true });
+
+  /* ---------- ⑥ 元彩蛋：右上角连点 7 下看收集进度 ---------- */
+  let cornerTaps = 0;
+  let cornerTimer = 0;
+
+  function closePanel() {
+    const p = document.getElementById('egg-list');
+    if (p) p.remove();
+    document.removeEventListener('keydown', onPanelKey);
+  }
+
+  function onPanelKey(e) {
+    if (e.key === 'Escape') closePanel();
+  }
+
+  function eggPanel() {
+    const old = document.getElementById('egg-list');
+    if (old) { closePanel(); return; }   // 再点一次右上角也能收起来
+
+    const panel = document.createElement('div');
+    panel.id = 'egg-list';
+    const got = EGG_LIST.filter((x) => found.has(x.id)).length;
+    panel.innerHTML =
+      '<button class="x" type="button" aria-label="关闭">×</button>' +
+      '<b>彩蛋 ' + got + ' / ' + EGG_LIST.length + '</b>' +
+      '<ul>' + EGG_LIST.map((x) =>
+        '<li class="' + (found.has(x.id) ? 'on' : '') + '">' +
+        '<span class="n">' + x.name + '</span>' +
+        '<span class="h">' + x.hint + '</span>' +
+        '</li>'
+      ).join('') + '</ul>' +
+      '<small>点右上角 × 或按 Esc 关闭 · 右上角连点 7 下再次打开</small>';
+    document.body.appendChild(panel);
+
+    // 别让点面板本身又飘一个 Ciallo
+    panel.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    panel.querySelector('.x').addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    panel.querySelector('.x').addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      closePanel();
+    });
+
+    // 只挂 Esc；点面板外面不再关闭（点快了容易误触）
+    document.addEventListener('keydown', onPanelKey);
+  }
+
+  document.addEventListener('pointerdown', (e) => {
+    if (e.clientX < window.innerWidth - 100 || e.clientY > 100) return;
+    cornerTaps += 1;
+    clearTimeout(cornerTimer);
+    cornerTimer = setTimeout(() => { cornerTaps = 0; }, 1200);
+    if (cornerTaps >= 7) {
+      cornerTaps = 0;
+      eggPanel();
+    }
+  });
 
   /* ---------- 视口变化：改窗口、转屏、手机地址栏收起都要重排 ---------- */
   let vpTimer = null;
